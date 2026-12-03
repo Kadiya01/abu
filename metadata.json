@@ -1,0 +1,6 @@
+{
+  "name": "ABU datasub",
+  "description": "High-throughput Nigerian VTU data, airtime, electricity, cable TV, exam ePINs, and B2B reseller fintech platform.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

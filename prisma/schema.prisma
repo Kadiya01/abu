@@ -1,0 +1,197 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  SMART_EARNER
+  TOP_RESELLER
+  API_VENDOR
+  ADMIN
+}
+
+enum KycTier {
+  TIER_0
+  TIER_1
+  TIER_2
+}
+
+enum LedgerEntryType {
+  CREDIT
+  DEBIT
+}
+
+enum LedgerCategory {
+  FUNDING
+  DATA
+  AIRTIME
+  ELECTRICITY
+  CABLE
+  EXAM_PIN
+  EPIN_PRINT
+  AIRTIME_TO_CASH
+  BETTING
+  REFERRAL_BONUS
+  REFUND
+  TIER_UPGRADE
+}
+
+enum TransactionStatus {
+  INITIATED
+  WALLET_DEBITED
+  PROCESSING_UPSTREAM
+  SUCCESS
+  FAILED_REFUNDED
+  MANUAL_REVIEW
+}
+
+model User {
+  id                  String    @id @default(uuid())
+  fullName            String    @map("full_name")
+  email               String    @unique
+  phoneNumber         String    @unique @map("phone_number")
+  passwordHash        String    @map("password_hash")
+  transactionPinHash  String    @map("transaction_pin_hash")
+  role                UserRole  @default(SMART_EARNER)
+  kycTier             KycTier   @default(TIER_0) @map("kyc_tier")
+  bvnNinEncrypted     String?   @map("bvn_nin_encrypted")
+  referralCode        String    @unique @map("referral_code")
+  referredBy          String?   @map("referred_by")
+  apiKeyHash          String?   @unique @map("api_key_hash")
+  webhookUrl          String?   @map("webhook_url")
+  ipWhitelist         String[]  @default([]) @map("ip_whitelist")
+  isActive            Boolean   @default(true) @map("is_active")
+  pinFailedAttempts   Int       @default(0) @map("pin_failed_attempts")
+  lockedUntil         DateTime? @map("locked_until")
+  createdAt           DateTime  @default(now()) @map("created_at")
+  updatedAt           DateTime  @updatedAt @map("updated_at")
+
+  wallet              Wallet?
+  virtualAccounts     VirtualAccount[]
+  ledgerEntries       LedgerEntry[]
+  transactions        Transaction[]
+
+  @@map("users")
+}
+
+model Wallet {
+  id           String   @id @default(uuid())
+  userId       String   @unique @map("user_id")
+  mainBalance  Decimal  @default(0.00) @db.Decimal(15, 2) @map("main_balance")
+  bonusBalance Decimal  @default(0.00) @db.Decimal(15, 2) @map("bonus_balance")
+  currency     String   @default("NGN")
+  version      Int      @default(1)
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  user          User          @relation(fields: [userId], references: [id])
+  ledgerEntries LedgerEntry[]
+
+  @@map("wallets")
+}
+
+model VirtualAccount {
+  id                String   @id @default(uuid())
+  userId            String   @map("user_id")
+  bankName          String   @map("bank_name")
+  accountNumber     String   @unique @map("account_number")
+  accountName       String   @map("account_name")
+  provider          String
+  providerReference String   @unique @map("provider_reference")
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+  @@map("virtual_accounts")
+}
+
+model LedgerEntry {
+  id            String          @id @default(uuid())
+  userId        String          @map("user_id")
+  walletId      String          @map("wallet_id")
+  entryType     LedgerEntryType @map("entry_type")
+  amount        Decimal         @db.Decimal(15, 2)
+  balanceBefore Decimal         @db.Decimal(15, 2) @map("balance_before")
+  balanceAfter  Decimal         @db.Decimal(15, 2) @map("balance_after")
+  reference     String
+  category      LedgerCategory
+  description   String
+  createdAt     DateTime        @default(now()) @map("created_at")
+
+  user   User   @relation(fields: [userId], references: [id])
+  wallet Wallet @relation(fields: [walletId], references: [id])
+
+  @@index([userId, createdAt])
+  @@index([reference])
+  @@map("ledger_entries")
+}
+
+model VtuProvider {
+  id                 String   @id @default(uuid())
+  name               String   @unique
+  baseUrl            String   @map("base_url")
+  apiKeyEncrypted    String   @map("api_key_encrypted")
+  secretKeyEncrypted String   @map("secret_key_encrypted")
+  walletBalance      Decimal  @default(0.00) @db.Decimal(15, 2) @map("wallet_balance")
+  isActive           Boolean  @default(true) @map("is_active")
+  priorityOrder      Int      @default(1) @map("priority_order")
+  createdAt          DateTime @default(now()) @map("created_at")
+  updatedAt          DateTime @updatedAt @map("updated_at")
+
+  @@map("vtu_providers")
+}
+
+model Product {
+  id                  String   @id @default(uuid())
+  category            String
+  networkOrBiller     String   @map("network_or_biller")
+  planType            String   @map("plan_type")
+  name                String
+  validity            String
+  costPrice           Decimal  @db.Decimal(15, 2) @map("cost_price")
+  smartEarnerPrice    Decimal  @db.Decimal(15, 2) @map("smart_earner_price")
+  resellerPrice       Decimal  @db.Decimal(15, 2) @map("reseller_price")
+  apiVendorPrice      Decimal  @db.Decimal(15, 2) @map("api_vendor_price")
+  primaryProviderId   String   @map("primary_provider_id")
+  primaryPlanCode     String   @map("primary_plan_code")
+  secondaryProviderId String?  @map("secondary_provider_id")
+  secondaryPlanCode   String?  @map("secondary_plan_code")
+  isAvailable         Boolean  @default(true) @map("is_available")
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+
+  @@index([category, networkOrBiller])
+  @@map("products")
+}
+
+model Transaction {
+  id                  String            @id @default(uuid())
+  reference           String            @unique
+  idempotencyKey      String            @unique @map("idempotency_key")
+  userId              String            @map("user_id")
+  productId           String?           @map("product_id")
+  recipient           String
+  amountCharged       Decimal           @db.Decimal(15, 2) @map("amount_charged")
+  costPrice           Decimal           @db.Decimal(15, 2) @map("cost_price")
+  profit              Decimal           @db.Decimal(15, 2)
+  status              TransactionStatus
+  providerUsedId      String?           @map("provider_used_id")
+  providerReference   String?           @map("provider_reference")
+  tokenOrPinDelivered String?           @map("token_or_pin_delivered")
+  metaJson            Json?             @map("meta_json")
+  retryCount          Int               @default(0) @map("retry_count")
+  createdAt           DateTime          @default(now()) @map("created_at")
+  updatedAt           DateTime          @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([userId, createdAt])
+  @@index([recipient])
+  @@map("transactions")
+}
